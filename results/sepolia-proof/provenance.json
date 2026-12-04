@@ -1,0 +1,31 @@
+{
+  "run_id": "run-20261203T033135Z-3d56deaf",
+  "selection": "Retrospective ranking of 90 previously tested candidates using only the first window's net return. Later windows had already been viewed.",
+  "rolling_parameters": {
+    "volatility_days": 60,
+    "median_days": 90,
+    "warmup_days": 151
+  },
+  "windows": {
+    "2024-11_to_2025-04": {
+      "net_return": 0.248034309559388,
+      "vs_momentum_pp": 14.858439381697952
+    },
+    "2025-05_to_2025-10": {
+      "net_return": 0.49877418481534996,
+      "vs_momentum_pp": 17.091269507527663
+    },
+    "2026-05_to_2026-10": {
+      "net_return": 0.21806486341745512,
+      "vs_momentum_pp": 1.5333147213329568
+    }
+  },
+  "modes": [
+    "buy_hold",
+    "ma",
+    "mixed",
+    "momentum",
+    "rolling_volatility_60_90_v1"
+  ],
+  "result_hash": "e6973f5069489e3e7826a1fb38b1edcb46440a2ed164b193333112c2e1be2713"
+}

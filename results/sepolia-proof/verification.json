@@ -1,0 +1,16 @@
+{
+  "status": "VERIFIED",
+  "run_id": "run-20261203T033135Z-3d56deaf",
+  "computed_hash": "e6973f5069489e3e7826a1fb38b1edcb46440a2ed164b193333112c2e1be2713",
+  "on_chain_hash": "e6973f5069489e3e7826a1fb38b1edcb46440a2ed164b193333112c2e1be2713",
+  "record": {
+    "run_id": "run-20261203T033135Z-3d56deaf",
+    "result_hash": "e6973f5069489e3e7826a1fb38b1edcb46440a2ed164b193333112c2e1be2713",
+    "strategy_commitment": "ce8e3979faa20df81278f53de3db1f02331e9b9f0100bf23ccbf71748afc2b3b",
+    "submitter": "0xBfcbbD131ae2a9704B36828335c3c0939D56Cc39",
+    "block_timestamp": 1796268960,
+    "block_time_utc": "2026-12-03T03:36:00Z",
+    "block_number": null,
+    "transaction_hash": null
+  }
+}

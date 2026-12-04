@@ -1,0 +1,130 @@
+.root { min-width: 0; }
+
+.form {
+  display: grid;
+  gap: 14px;
+  padding: 0 16px 16px;
+  max-width: 520px;
+}
+
+.form :global(.ds-field) input,
+.form :global(.ds-field) select {
+  width: 100%;
+  height: var(--field-height);
+  padding: 0 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--field-radius);
+  background: var(--field-bg);
+}
+
+.modeSwitch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
+}
+
+.modeSwitch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.modeActive {
+  background: var(--bg-surface) !important;
+  color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.actions {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.stateBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 16px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.stateBanner svg { flex: 0 0 auto; margin-top: 1px; }
+.form .stateBanner { margin: 0; }
+
+.stateDanger {
+  background: var(--negative-soft);
+  border-color: var(--red-line);
+  color: var(--negative);
+}
+
+.stateSuccess {
+  background: var(--positive-soft);
+  border-color: var(--green-line);
+  color: var(--positive);
+}
+
+.profileGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+  margin: 0 16px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.profileGrid div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.profileGrid dt {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profileGrid dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  margin: 0 16px 16px;
+  padding: 18px 14px;
+  color: var(--text-secondary);
+  background: var(--bg-muted);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .profileGrid { grid-template-columns: 1fr; }
+}

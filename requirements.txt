@@ -1,0 +1,21 @@
+# Unified Python dependencies for MSBD5017 Team 24 (Python 3.10+)
+
+# Core API & Web Server
+fastapi>=0.110,<1
+pydantic>=2.6,<3
+uvicorn[standard]>=0.29,<1
+
+# Data Processing & HTTP Clients
+pandas>=2.0,<3
+requests>=2.31,<3
+httpx>=0.27,<1
+python-dotenv>=1.0,<2
+
+# Optional Neon Postgres Driver (used when DATABASE_URL is configured; falls back to SQLite)
+psycopg[binary]>=3.1,<4
+
+# Ethereum / Web3 Client
+web3>=6.20,<8
+
+# Testing
+pytest>=8,<9

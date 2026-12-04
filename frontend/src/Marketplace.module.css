@@ -1,0 +1,90 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.listingMeta {
+  margin: 4px 0 0;
+  color: #5b6776;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+}
+
+.strategyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.strategyMarker {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.positive { color: #0f6e68; }
+.negative { color: #b45c6c; }
+
+.chartContainer {
+  margin-top: 12px;
+}
+
+.cardFoot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hashText {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #5b6776;
+  word-break: break-all;
+}
+
+.verifyResult {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.verifyResult strong {
+  font-size: 14px;
+}
+
+.verifyResult code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.verifyOk {
+  background: #eef7f4;
+  border: 1px solid #bfe0d7;
+  color: #0f6e68;
+}
+
+.verifyBad {
+  background: #fdf1f2;
+  border: 1px solid #f0c9cf;
+  color: #b45c6c;
+}
+
+.inlineBanner {
+  margin-top: 12px;
+}

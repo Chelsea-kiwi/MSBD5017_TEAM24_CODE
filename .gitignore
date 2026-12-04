@@ -1,0 +1,40 @@
+# Member C local development files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+.env
+.env.*
+!.env.example
+c_data/
+runs/
+# Keep A's committed results/ and B's tracked source files.
+
+.env.testnet
+
+# Clean Project v1: dependencies, local state and generated outputs
+node_modules/
+dist/
+.vscode/
+*.log
+*.sqlite3
+blockchain/cache/
+blockchain/artifacts/
+blockchain/typechain-types/
+blockchain/reports/
+blockchain/deployments/*.json
+
+# Local tooling / secrets / generated
+.env
+.env.*
+!.env.example
+frontend-react/.agents/
+frontend-react/.cursor/
+blockchain/node_modules/
+blockchain/cache/
+blockchain/artifacts/
+blockchain/typechain-types/
+blockchain/reports/
+blockchain/deployments/
+c_data/

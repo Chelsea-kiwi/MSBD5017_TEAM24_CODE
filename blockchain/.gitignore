@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Hardhat
+node_modules/
+artifacts/
+cache/
+coverage/
+typechain-types/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Generated deployment metadata and reports
+deployments/*.json
+reports/
