@@ -138,6 +138,22 @@ A core contribution of this framework is a two-sided **Strategy Marketplace** th
 3. **What Buyers Can Verify Before Licensing**:
    - Buyers can independently confirm that the published performance metrics and daily equity curve match the exact version committed on-chain—and detect even a `1 USDT` post-hoc alteration (`HASH_MISMATCH`)—while strategy parameters and trade fills remain private locally and cryptographically bound via `strategy_commitment`.
 
+### Curated Live Marketplace Stalls (Simulated Multi-Provider Ecosystem)
+
+To demonstrate a realistic multi-provider marketplace, we populated the shared Neon Marketplace with **6 curated stalls** evaluated on the identical `BTCUSDT`/`ETHUSDT` dataset (`2026-05-01` to `2026-10-31`, `10,000 USDT`, `0.10%` commission, `0.05%` slippage) and anchored on Ethereum Sepolia:
+- **Stall #1** showcases our team's flagship **Rolling Volatility Switch (60/90)** strategy (`VERIFIED`).
+- **Stall #2** is a dedicated **Tamper Audit Demo** whose off-chain public equity was intentionally altered by `+1 USDT` after on-chain registration, proving live on-chain tamper detection (`HASH_MISMATCH`).
+- **Stalls #3–#6** backtest classic open-source strategies (**MACD Crossover**, **Donchian Channel Breakout**, **RSI(14) Mean Reversion**, and **Bollinger Bands Reversion**) to simulate independent third-party strategy providers with diverse risk/return profiles (`VERIFIED`).
+
+| # | Marketplace Stall | Simulated Provider | Strategy Family | Run ID | Sepolia Verify Status |
+|---|---|---|---|---|---|
+| 1 | **Rolling Volatility Switch (60/90)** | Team 24 Quant | Adaptive Volatility Regime Switch (Team Flagship) | `run-20261203T033135Z-3d56deaf` | `VERIFIED` |
+| 2 | **Tamper Demo (Altered +1 USDT)** | Tamper Audit Demo | Post-hoc Tamper Detection Proof | `run-20261202T023356Z-0ce9d520` | `HASH_MISMATCH` |
+| 3 | **MACD Crossover (12/26/9)** | MomentumFlow Desk | Open-Source Exponential Momentum | `run-20261205T044732Z-0f0064e1` | `VERIFIED` |
+| 4 | **Donchian Channel Breakout (20/10)** | TurtleQuant Studio | Open-Source Turtle Channel Breakout | `run-20261205T044632Z-dce1e476` | `VERIFIED` |
+| 5 | **RSI(14) Mean Reversion** | AlphaMean Labs | Open-Source Wilder RSI Mean Reversion | `run-20261202T075358Z-8177fea3` | `VERIFIED` |
+| 6 | **Bollinger Bands Reversion (20, 2σ)** | SigmaBand Research | Open-Source Statistical Mean Reversion | `run-20261205T044657Z-da5832a4` | `VERIFIED` |
+
 ---
 
 ## On-Chain Attestation & Sepolia Proof
