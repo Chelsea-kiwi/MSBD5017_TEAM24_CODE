@@ -173,21 +173,32 @@ python -m pip install -r requirements.txt
 cp .env.example .env
 ```
 
-### 2. Start Unified FastAPI Backend (Port 8010)
+Edit the root `.env` file to add your shared Neon `DATABASE_URL` and Sepolia `BLOCKCHAIN_NETWORK=sepolia` / `SEPOLIA_RPC_URL` (and `SEPOLIA_PRIVATE_KEY` only if registering new runs). Both the FastAPI backend and the blockchain verification service automatically read the root `.env`, and the shared public Sepolia contract metadata is already included at `blockchain/deployments/sepolia.json`.
 
-By default, on-chain registration and Binance Spot Testnet order submission are disabled for safety:
+### 2. Start Services (3 Terminals)
+
+**Terminal 1 — Unified FastAPI Backend (Port 8010)**  
+Set `ENABLE_CHAIN_REGISTRATION=0` for read-only/verification demos, or `1` when registering new strategies on Sepolia:
 
 ```bash
+source .venv/bin/activate
 ENABLE_CHAIN_REGISTRATION=0 \
 ENABLE_BINANCE_TESTNET_ORDER_SUBMISSION=0 \
 B_VERIFY_URL=http://127.0.0.1:8001 \
 python -m uvicorn backend.unified_app:app --host 127.0.0.1 --port 8010
 ```
 
-- Health check: `http://127.0.0.1:8010/health`
+- Health check: `http://127.0.0.1:8010/health` (returns `"auth_backend": "neon"` when `DATABASE_URL` is configured)
 - Interactive OpenAPI docs: `http://127.0.0.1:8010/docs`
 
-### 3. Start React Frontend (Port 5173)
+**Terminal 2 — Read-Only Blockchain Verification Service (Port 8001)**
+
+```bash
+source .venv/bin/activate
+python -m uvicorn blockchain.services.verification_service:app --host 127.0.0.1 --port 8001
+```
+
+**Terminal 3 — React Frontend (Port 5173)**
 
 ```bash
 cd frontend
@@ -197,18 +208,13 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Open `http://127.0.0.1:5173/` in your browser.
 
-### 4. Optional: Blockchain Verification Service (Port 8001) & Contract Tests
+### 3. Optional: Solidity Contract Compilation & Tests
 
 ```bash
-# Compile and test Solidity smart contract
 cd blockchain
 npm install
 npm run compile
 npm test
-
-# Start read-only verification microservice (from project root)
-cd ..
-python -m uvicorn blockchain.services.verification_service:app --host 127.0.0.1 --port 8001
 ```
 
 ---

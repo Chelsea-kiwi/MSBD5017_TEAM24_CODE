@@ -20,9 +20,10 @@ DEFAULT_TX_TIMEOUT = 120.0
 
 
 def load_environment() -> None:
-    """Load ``blockchain/.env`` without overriding existing variables."""
+    """Load ``blockchain/.env`` and fall back to root ``.env`` without overriding existing variables."""
 
     load_dotenv(BLOCKCHAIN_DIR / ".env", override=False)
+    load_dotenv(REPO_ROOT / ".env", override=False)
 
 
 def _optional(name: str) -> str | None:

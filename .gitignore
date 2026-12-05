@@ -23,7 +23,8 @@ blockchain/cache/
 blockchain/artifacts/
 blockchain/typechain-types/
 blockchain/reports/
-blockchain/deployments/*.json
+blockchain/deployments/*
+!blockchain/deployments/sepolia.json
 
 # Local tooling / secrets / generated
 .env
@@ -36,5 +37,4 @@ blockchain/cache/
 blockchain/artifacts/
 blockchain/typechain-types/
 blockchain/reports/
-blockchain/deployments/
 c_data/

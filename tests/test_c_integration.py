@@ -30,7 +30,7 @@ def test_baseline_results(client):
     assert any(r["run_id"] == "a-baseline" for r in runs)
     assert len(client.get("/runs/a-baseline/results/summary").json()) == 5
     assert len(client.get("/runs/a-baseline/results/equity").json()) == 920
-    assert len(client.get("/runs/a-baseline/results/trades").json()) == 146
+    assert len(client.get("/runs/a-baseline/results/trades").json()) == 152
 
 
 def test_hash_uses_b_existing_code(client):

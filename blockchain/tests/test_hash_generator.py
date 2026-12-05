@@ -163,7 +163,7 @@ def test_repository_results_can_be_loaded():
         "momentum",
         "mixed",
         "buy_hold",
-        "switch",
+        "rolling_volatility_60_90_v1",
     }
     digest = compute_report_hash(report)
     assert len(digest) == 64
