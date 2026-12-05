@@ -62,6 +62,28 @@ def init_db() -> None:
                 "a-baseline", "A's original results (imported)", "completed",
                 now_utc(), now_utc(), json.dumps(config), "results"
             ))
+        sepolia_proof = ROOT / "results" / "sepolia-proof" / "registration.json"
+        if sepolia_proof.is_file() and (ROOT / "results" / "summary.csv").is_file():
+            reg = json.loads(sepolia_proof.read_text(encoding="utf-8"))
+            proof_run_id = reg.get("run_id")
+            if proof_run_id:
+                config = json.loads((ROOT / "results" / "effective_config.json").read_text(encoding="utf-8"))
+                conn.execute("""
+                    INSERT OR IGNORE INTO runs
+                    (run_id, source, status, created_at, finished_at, config_json, result_dir,
+                     report_hash, registered, transaction_hash)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                """, (
+                    proof_run_id,
+                    "Sepolia on-chain (60/90)",
+                    "completed",
+                    now_utc(),
+                    now_utc(),
+                    json.dumps(config),
+                    "results",
+                    reg.get("result_hash"),
+                    reg.get("transaction_hash"),
+                ))
         conn.commit()
     # Account users/sessions live on Neon (DATABASE_URL) or c_data/auth.sqlite3,
     # not in the runs registry database.
