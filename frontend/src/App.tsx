@@ -325,7 +325,9 @@ export default function App() {
     <div className={styles.appShell}>
       <aside className={styles.sidebar}>
         <div className={styles.brand}>
-          <div className={styles.brandIcon}>Q<span>.</span></div>
+          <div className={styles.brandIcon}>
+            <img src="/brand-logo.png" alt="5017 Research logo" />
+          </div>
           <div>
             <strong>5017 Research</strong>
             <small>Quant Research Console</small>

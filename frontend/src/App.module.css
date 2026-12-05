@@ -23,15 +23,17 @@
 .brandIcon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--text-primary);
-  color: var(--gray-0);
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 15px;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: transparent;
 }
-.brandIcon span { color: #8FD0C8; }
+.brandIcon img {
+  width: 36px;
+  height: 36px;
+  display: block;
+  object-fit: contain;
+}
 .brand strong { display: block; font-size: 13px; font-weight: 600; }
 .brand small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 12px; }
 .sidebarSection { flex: 1; min-width: 0; }
