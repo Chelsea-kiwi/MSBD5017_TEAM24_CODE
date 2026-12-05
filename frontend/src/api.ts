@@ -35,6 +35,7 @@ export const STRATEGY_LABELS: Record<string, string> = {
   mixed: 'Equal-weight MA + Momentum',
   buy_hold: 'Buy & Hold',
   switch: 'MA / Momentum Switch',
+  rolling_volatility_60_90_v1: 'Rolling Volatility Switch (60/90)',
   [RSI14_MODE]: 'BTC/ETH RSI(14) Mean Reversion',
 }
 export const STRATEGY_COLORS: Record<string, string> = {
@@ -43,6 +44,7 @@ export const STRATEGY_COLORS: Record<string, string> = {
   mixed: '#B08440',
   buy_hold: '#6E6590',
   switch: '#B45C6C',
+  rolling_volatility_60_90_v1: '#B45C6C',
   [RSI14_MODE]: '#79519A',
 }
 export const labelFor = (mode: string) => STRATEGY_LABELS[mode] ?? mode

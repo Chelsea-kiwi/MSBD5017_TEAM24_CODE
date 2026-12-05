@@ -172,7 +172,7 @@ async def auth_logout(authorization: str | None = Header(default=None)):
 
 @app.get("/auth/me")
 async def auth_me(authorization: str | None = Header(default=None)):
-    user = auth_service.get_user_by_token(bearer_token(authorization))
+    user = await asyncio.to_thread(auth_service.get_user_by_token, bearer_token(authorization))
     if user is None:
         raise HTTPException(status_code=401, detail="Not signed in")
     return user
@@ -180,7 +180,7 @@ async def auth_me(authorization: str | None = Header(default=None)):
 
 @app.get("/auth/profiles")
 async def auth_profiles():
-    return auth_service.list_public_profiles()
+    return await asyncio.to_thread(auth_service.list_public_profiles)
 
 
 @app.get("/config")
@@ -308,29 +308,60 @@ async def testnet_account():
 @app.get("/marketplace/listings")
 async def marketplace_listings():
     from backend import marketplace
-    return marketplace.list_listings()
+    items = await asyncio.to_thread(marketplace.list_listings)
+    return [marketplace.to_listing_card(item) for item in items]
 
 
 @app.get("/marketplace/listings/{run_id}")
 async def marketplace_listing(run_id: str):
     from backend import marketplace
-    listing = marketplace.get_listing(run_id)
+    listing = await asyncio.to_thread(marketplace.get_listing, run_id)
     if listing is None:
         raise HTTPException(status_code=404, detail="Listing not found")
-    return listing
+    return marketplace.to_listing_detail(listing)
 
 
 @app.post("/marketplace/listings/{run_id}/verify")
 async def marketplace_verify(run_id: str):
     from backend import marketplace
-    listing = marketplace.get_listing(run_id)
+    listing = await asyncio.to_thread(marketplace.get_listing, run_id)
     if listing is None:
         raise HTTPException(status_code=404, detail="Listing not found")
     try:
-        return await asyncio.to_thread(
+        chain_res = await asyncio.to_thread(
             blockchain_service.verify_public_report,
             run_id,
             listing["public_report"],
         )
     except ConnectionError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    computed = chain_res.get("computed_hash") or ""
+    stored = listing.get("result_hash") or ""
+    chain_status = chain_res.get("status")
+    local_ok = bool(computed and stored and computed == stored)
+    chain_ok = chain_status == "VERIFIED"
+    if local_ok and chain_ok:
+        local_status = "PUBLIC_MATCH"
+    elif chain_status == "HASH_MISMATCH" or not local_ok:
+        local_status = "HASH_MISMATCH"
+    else:
+        local_status = chain_status or "RECORD_NOT_FOUND"
+    return {
+        "run_id": run_id,
+        "status": chain_status,
+        "computed_hash": computed,
+        "computed_public_hash": computed,
+        "on_chain_hash": chain_res.get("on_chain_hash"),
+        "stored_result_hash": stored,
+        "strategy_commitment": listing.get("strategy_commitment"),
+        "local_status": local_status,
+        "chain": {
+            "status": chain_status,
+            "on_chain_hash": chain_res.get("on_chain_hash"),
+        },
+        "note": (
+            "Public summary and equity match the immutable Sepolia commitment."
+            if local_status == "PUBLIC_MATCH"
+            else "Public report does not match the on-chain or stored fingerprint."
+        ),
+    }

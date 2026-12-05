@@ -16,6 +16,7 @@ from contextlib import contextmanager
 import json
 from pathlib import Path
 import sqlite3
+import time
 from typing import Any, Iterator, Sequence
 
 from backend.database import now_utc
@@ -111,7 +112,16 @@ def marketplace_connection() -> Iterator[_Conn]:
         conn.close()
 
 
+_TABLES_ENSURED_FOR: str | None = None
+_LISTINGS_CACHE: tuple[str, float, list[dict]] | None = None
+_LISTINGS_TTL_SECONDS = 30.0
+
+
 def ensure_marketplace_tables() -> None:
+    global _TABLES_ENSURED_FOR
+    key = database_url() or str(MARKETPLACE_SQLITE_PATH)
+    if _TABLES_ENSURED_FOR == key:
+        return
     with marketplace_connection() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS strategy_listings (
@@ -127,6 +137,25 @@ def ensure_marketplace_tables() -> None:
                 created_at TEXT NOT NULL
             )
         """)
+    _TABLES_ENSURED_FOR = key
+
+
+def _extract_summary_and_equity(public_report: dict[str, Any] | None) -> tuple[list[dict], list[dict]]:
+    strategies = (public_report or {}).get("strategies") or {}
+    summary: list[dict] = []
+    equity: list[dict] = []
+    for mode in sorted(strategies.keys()):
+        block = strategies[mode] or {}
+        if isinstance(block.get("summary"), dict):
+            row = dict(block["summary"])
+            row.setdefault("mode", mode)
+            summary.append(row)
+        for eq in block.get("daily_net_value") or []:
+            if isinstance(eq, dict):
+                row = dict(eq)
+                row.setdefault("mode", mode)
+                equity.append(row)
+    return summary, equity
 
 
 def _row_to_listing(row: dict) -> dict:
@@ -193,10 +222,17 @@ def publish_listing(
                 result_hash, strategy_commitment, transaction_hash, stamp,
             ),
         )
+    global _LISTINGS_CACHE
+    _LISTINGS_CACHE = None
     return get_listing(run_id) or {}
 
 
 def get_listing(run_id: str) -> dict | None:
+    cache_key = database_url() or str(MARKETPLACE_SQLITE_PATH)
+    if _LISTINGS_CACHE and _LISTINGS_CACHE[0] == cache_key and (time.monotonic() - _LISTINGS_CACHE[1]) < _LISTINGS_TTL_SECONDS:
+        for item in _LISTINGS_CACHE[2]:
+            if item["run_id"] == run_id:
+                return item
     ensure_marketplace_tables()
     with marketplace_connection() as conn:
         row = conn.fetchone(
@@ -206,9 +242,42 @@ def get_listing(run_id: str) -> dict | None:
 
 
 def list_listings() -> list[dict]:
+    global _LISTINGS_CACHE
+    cache_key = database_url() or str(MARKETPLACE_SQLITE_PATH)
+    now = time.monotonic()
+    if _LISTINGS_CACHE and _LISTINGS_CACHE[0] == cache_key and (now - _LISTINGS_CACHE[1]) < _LISTINGS_TTL_SECONDS:
+        return _LISTINGS_CACHE[2]
     ensure_marketplace_tables()
     with marketplace_connection() as conn:
         rows = conn.fetchall(
             "SELECT * FROM strategy_listings ORDER BY created_at DESC, run_id DESC"
         )
-        return [_row_to_listing(row) for row in rows]
+        items = [_row_to_listing(row) for row in rows]
+        _LISTINGS_CACHE = (cache_key, now, items)
+        return items
+
+
+def to_listing_card(listing: dict) -> dict:
+    summary, _ = _extract_summary_and_equity(listing.get("public_report"))
+    return {
+        "run_id": listing["run_id"],
+        "provider": listing.get("provider"),
+        "strategy_name": listing.get("strategy_name"),
+        "source": listing.get("provider") or listing.get("strategy_name"),
+        "created_at": listing.get("created_at"),
+        "registered": bool(listing.get("registered")),
+        "result_hash": listing.get("result_hash"),
+        "strategy_commitment": listing.get("strategy_commitment"),
+        "transaction_hash": listing.get("transaction_hash"),
+        "has_commitment": bool(listing.get("strategy_commitment")),
+        "summary": summary,
+    }
+
+
+def to_listing_detail(listing: dict) -> dict:
+    summary, equity = _extract_summary_and_equity(listing.get("public_report"))
+    card = to_listing_card(listing)
+    card["equity"] = equity
+    card["private_fields_hidden"] = True
+    card["note"] = "Strategy parameters and trade fills are never published; only H(private) is anchored on chain."
+    return card

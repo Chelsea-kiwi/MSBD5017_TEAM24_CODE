@@ -1,261 +1,419 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle, CheckCircle2, Database, RefreshCw,
-  ShieldCheck, Store,
+  AlertCircle, CheckCircle2, RefreshCw, ShieldCheck, Store,
 } from 'lucide-react'
-import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { MarketplaceListing, PublicStrategySummary } from './api'
 import {
-  formatPercent, formatSharpe, formatUSDT, getJson, labelFor,
-  postJson, RSI14_MODE, STRATEGY_COLORS, toFiniteNumber,
+  CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import {
+  formatPercent, formatSharpe, formatUSDT, getJson, labelFor, postJson,
+  STRATEGY_COLORS, toFiniteNumber,
 } from './api'
+import type { EquityRow, SummaryRow } from './api'
 import styles from './Marketplace.module.css'
 
-type LoadStatus = 'loading' | 'ready' | 'error'
-type VerifyStatus = 'idle' | 'verifying' | 'done' | 'error'
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
+type Listing = {
+  run_id: string
+  source?: string | null
+  created_at?: string | null
+  registered?: boolean | null
+  result_hash?: string | null
+  strategy_commitment?: string | null
+  summary: SummaryRow[]
+  has_commitment?: boolean
 }
 
-function niceEquityDomain(dataMin: number, dataMax: number): [number, number] {
-  if (!Number.isFinite(dataMin) || !Number.isFinite(dataMax)) return [0, 1]
-  if (dataMin === dataMax) {
-    const pad = Math.max(Math.abs(dataMin) * 0.05, 100)
-    return [dataMin - pad, dataMax + pad]
-  }
-  const span = dataMax - dataMin
-  const rough = (span * 1.12) / 4
-  const power = 10 ** Math.floor(Math.log10(Math.max(rough, Number.EPSILON)))
-  const normalized = rough / power
-  const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * power
-  return [Math.floor(dataMin / step) * step, Math.ceil(dataMax / step) * step]
+type ListingDetail = Listing & {
+  equity: EquityRow[]
+  note?: string
+  private_fields_hidden?: boolean
 }
 
-function axisUSDT(value: number): string {
-  if (!Number.isFinite(value)) return ''
-  const sign = value < 0 ? '−' : ''
-  const abs = Math.abs(value)
-  if (abs >= 1000) {
-    const k = abs / 1000
-    return `${sign}${Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)}k`
-  }
-  return `${sign}${Math.round(abs)}`
+type VerifyResult = {
+  run_id: string
+  computed_public_hash: string
+  stored_result_hash?: string | null
+  strategy_commitment?: string | null
+  local_status: string
+  chain?: { status?: string; on_chain_hash?: string | null } | null
+  note?: string
 }
 
-function ListingCard({
-  listing,
-  onVerify,
-  verifyState,
-}: {
-  listing: MarketplaceListing
-  onVerify: (runId: string) => void
-  verifyState: { id: string; status: VerifyStatus; result: Record<string, unknown> | null; error: string }
-}) {
-  const strategies = listing.public_report?.strategies ?? {}
-  const modes = Object.keys(strategies).sort()
-  const summaries = modes.map((mode) => strategies[mode].summary)
-  const isRsiListing = (modes.length === 1 && modes[0] === RSI14_MODE) || listing.strategy_name === RSI14_MODE
-  const listingTitle = isRsiListing ? labelFor(RSI14_MODE) : listing.strategy_name
+type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 
-  const chartData = useMemo(() => {
-    const byDay = new Map<string, Record<string, string | number>>()
-    for (const mode of modes) {
-      for (const row of strategies[mode].daily_net_value ?? []) {
-        if (!row?.date) continue
-        const value = toFiniteNumber(row.equity_usdt)
-        if (value == null) continue
-        const day = String(row.date).slice(0, 10)
-        const current = byDay.get(day) ?? { date: day }
-        current[mode] = value
-        byDay.set(day, current)
-      }
+function bestSummary(summary: SummaryRow[]): SummaryRow | null {
+  let best: SummaryRow | null = null
+  let bestReturn = Number.NEGATIVE_INFINITY
+  for (const row of summary) {
+    const value = toFiniteNumber(row.total_return)
+    if (value == null) continue
+    if (value > bestReturn) {
+      bestReturn = value
+      best = row
     }
-    return Array.from(byDay.values()).sort((a, b) =>
-      String(a.date).localeCompare(String(b.date)),
-    )
-  }, [strategies, modes])
+  }
+  return best ?? summary[0] ?? null
+}
 
-  const verifying = verifyState.id === listing.run_id && verifyState.status === 'verifying'
-  const thisResult = verifyState.id === listing.run_id ? verifyState.result : null
-  const thisError = verifyState.id === listing.run_id ? verifyState.error : ''
-
-  const verified = thisResult?.status === 'VERIFIED'
-  const mismatch = thisResult?.status === 'HASH_MISMATCH'
-  const notFound = thisResult?.status === 'RECORD_NOT_FOUND'
-
-  return (
-    <section className="ds-panel">
-      <div className="ds-panel__header">
-        <div>
-          <p className="ds-panel__eyebrow">{listing.provider}</p>
-          <h2>{listingTitle}</h2>
-          <p className={styles.listingMeta}>Run ID: {listing.run_id}</p>
-        </div>
-        <span className={verified ? 'ds-badge ds-badge--positive' : mismatch ? 'ds-badge ds-badge--negative' : 'ds-badge'}>
-          {verified ? <CheckCircle2 size={16} /> : mismatch ? <AlertCircle size={16} /> : <Store size={16} />}
-          {verified ? 'Verified' : mismatch ? 'Mismatch' : notFound ? 'Not on chain' : 'Listing'}
-        </span>
-      </div>
-
-      {summaries.length ? (
-        <div className="ds-table-scroll">
-          <table className="ds-table">
-            <thead>
-              <tr>
-                <th>Strategy</th>
-                <th className="is-number">Total Return</th>
-                <th className="is-number">Sharpe</th>
-                <th className="is-number">Max Drawdown</th>
-                <th className="is-number">Final Equity (USDT)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {summaries.map((summary: PublicStrategySummary) => {
-                const totalReturn = toFiniteNumber(summary.total_return)
-                const tone = totalReturn == null ? '' : totalReturn < 0 ? styles.negative : styles.positive
-                return (
-                  <tr key={summary.mode}>
-                    <td><span className={styles.strategyLabel}>
-                      <span className={styles.strategyMarker} style={{ background: STRATEGY_COLORS[summary.mode] ?? '#5B6776' }} />
-                      {labelFor(summary.mode)}
-                    </span></td>
-                    <td className={`is-number ${tone}`}>{formatPercent(summary.total_return)}</td>
-                    <td className="is-number">{formatSharpe(summary.annualized_sharpe)}</td>
-                    <td className="is-number">{formatPercent(summary.max_drawdown)}</td>
-                    <td className="is-number">{formatUSDT(summary.ending_equity_usdt)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-
-      {chartData.length ? (
-        <div className={styles.chartContainer}>
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 6 }}>
-              <CartesianGrid stroke="#E6EAEF" strokeDasharray="0" vertical={false} />
-              <XAxis dataKey="date" stroke="#C9D2DC" tickLine={false} axisLine={false}
-                tick={{ fill: '#5B6776', fontSize: 11 }} tickFormatter={(v: string) => v.slice(5)} minTickGap={32} />
-              <YAxis stroke="#C9D2DC" tickLine={false} axisLine={false} width={52} allowDecimals={false}
-                tickCount={5} domain={([dMin, dMax]) => niceEquityDomain(dMin, dMax)}
-                tick={{ fill: '#5B6776', fontSize: 11 }} tickFormatter={axisUSDT} />
-              <Tooltip formatter={(value) => `${formatUSDT(value)} USDT`}
-                contentStyle={{ background: '#FFFFFF', border: '1px solid #E6EAEF', borderRadius: 6, fontSize: 12 }} />
-              <Legend verticalAlign="bottom" height={30} wrapperStyle={{ fontSize: 12 }} />
-              {modes.map((mode) => (
-                <Line key={mode} dataKey={mode} name={labelFor(mode)} type="linear"
-                  stroke={STRATEGY_COLORS[mode] ?? '#5B6776'} strokeWidth={1.5} dot={false}
-                  activeDot={{ r: 4 }} connectNulls isAnimationActive={false} />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      ) : null}
-
-      <div className={styles.cardFoot}>
-        <code className={styles.hashText} title={listing.result_hash}>result_hash: {listing.result_hash}</code>
-        <button className="ds-btn ds-btn--primary" type="button"
-          disabled={verifying} onClick={() => onVerify(listing.run_id)}>
-          {verifying ? <RefreshCw size={16} /> : <ShieldCheck size={16} />}
-          {verifying ? 'Verifying…' : 'Verify on chain'}
-        </button>
-      </div>
-
-      {thisResult && (
-        <div className={`${styles.verifyResult} ${verified ? styles.verifyOk : styles.verifyBad}`}>
-          <strong>{String(thisResult.status ?? '')}</strong>
-          {verified
-            ? <span>Public performance matches the on-chain result hash. Parameters stay hidden.</span>
-            : mismatch
-              ? <span>The published performance does not match the on-chain record.</span>
-              : notFound
-                ? <span>No on-chain record exists for this run ID.</span>
-                : <span>Verification returned an unrecognized status.</span>}
-          {thisResult.computed_hash ? <code>computed: {String(thisResult.computed_hash)}</code> : null}
-          {thisResult.on_chain_hash ? <code>on-chain: {String(thisResult.on_chain_hash)}</code> : null}
-        </div>
-      )}
-      {thisError && <div className={`ds-banner ds-banner--danger ${styles.inlineBanner}`} role="alert">{thisError}</div>}
-    </section>
-  )
+function stallTitle(listing: Listing): string {
+  const best = bestSummary(listing.summary)
+  if (best?.mode) return labelFor(String(best.mode))
+  if (listing.summary.length > 1) return `${listing.summary.length} strategies`
+  return listing.source?.replace(/^Teammate marketplace listing\s*/i, '') || 'Strategy stall'
 }
 
 export default function Marketplace() {
-  const [listings, setListings] = useState<MarketplaceListing[]>([])
-  const [status, setStatus] = useState<LoadStatus>('loading')
-  const [error, setError] = useState('')
-  const [verifyState, setVerifyState] = useState<{
-    id: string; status: VerifyStatus; result: Record<string, unknown> | null; error: string
-  }>({ id: '', status: 'idle', result: null, error: '' })
+  const [listings, setListings] = useState<Listing[]>([])
+  const [listState, setListState] = useState<LoadState>('loading')
+  const [listError, setListError] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [detail, setDetail] = useState<ListingDetail | null>(null)
+  const [detailState, setDetailState] = useState<LoadState>('idle')
+  const [detailError, setDetailError] = useState('')
+  const [verify, setVerify] = useState<VerifyResult | null>(null)
+  const [verifyBusy, setVerifyBusy] = useState(false)
+  const [verifyError, setVerifyError] = useState('')
 
-  const load = useCallback(() => {
-    const controller = new AbortController()
-    setStatus('loading')
-    setError('')
-    getJson<MarketplaceListing[]>('/marketplace/listings', controller.signal)
-      .then((rows) => {
-        if (!Array.isArray(rows)) throw new Error('The /marketplace/listings response is not a list.')
-        setListings(rows)
-        setStatus('ready')
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
-        setListings([])
-        setError(errorMessage(err))
-        setStatus('error')
-      })
-    return () => controller.abort()
+  async function loadListings() {
+    setListState('loading')
+    setListError('')
+    try {
+      const rows = await getJson<Listing[]>('/marketplace/listings')
+      const list = Array.isArray(rows) ? rows : []
+      setListings(list)
+      setSelectedId((previous) =>
+        list.some((row) => row.run_id === previous) ? previous : (list[0]?.run_id ?? ''),
+      )
+      setListState('ready')
+    } catch (error: unknown) {
+      setListings([])
+      setListError(error instanceof Error ? error.message : String(error))
+      setListState('error')
+    }
+  }
+
+  useEffect(() => {
+    void loadListings()
   }, [])
 
-  useEffect(() => load(), [load])
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null)
+      setDetailState('idle')
+      setVerify(null)
+      return
+    }
+    const controller = new AbortController()
+    setDetailState('loading')
+    setDetailError('')
+    setVerify(null)
+    getJson<ListingDetail>(`/marketplace/listings/${encodeURIComponent(selectedId)}`, controller.signal)
+      .then((value) => {
+        setDetail(value)
+        setDetailState('ready')
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+        setDetail(null)
+        setDetailError(error instanceof Error ? error.message : String(error))
+        setDetailState('error')
+      })
+    return () => controller.abort()
+  }, [selectedId])
 
-  async function verify(runId: string) {
-    setVerifyState({ id: runId, status: 'verifying', result: null, error: '' })
+  const chartData = useMemo(() => {
+    if (!detail?.equity?.length) return []
+    const byDay = new Map<string, Record<string, string | number>>()
+    for (const item of detail.equity) {
+      if (!item?.date || !item.mode) continue
+      const value = toFiniteNumber(item.equity_usdt)
+      if (value == null) continue
+      const day = String(item.date).slice(0, 10)
+      const current = byDay.get(day) ?? { date: day }
+      current[item.mode] = value
+      byDay.set(day, current)
+    }
+    return Array.from(byDay.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  }, [detail])
+
+  const modes = detail?.summary?.map((row) => row.mode) ?? []
+  const selectedListing = listings.find((row) => row.run_id === selectedId) ?? null
+  const featured = detail ? bestSummary(detail.summary) : null
+  const featuredReturn = toFiniteNumber(featured?.total_return)
+  const openCount = listings.length
+  const registeredCount = listings.filter((row) => row.registered).length
+
+  async function runVerify() {
+    if (!selectedId) return
+    setVerifyBusy(true)
+    setVerifyError('')
+    setVerify(null)
     try {
-      const result = await postJson<Record<string, unknown>>(`/marketplace/listings/${encodeURIComponent(runId)}/verify`)
-      setVerifyState({ id: runId, status: 'done', result, error: '' })
-    } catch (err: unknown) {
-      setVerifyState({ id: runId, status: 'error', result: null, error: errorMessage(err) })
+      const result = await postJson<VerifyResult>(
+        `/marketplace/listings/${encodeURIComponent(selectedId)}/verify`,
+        {},
+      )
+      setVerify(result)
+    } catch (error: unknown) {
+      setVerifyError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setVerifyBusy(false)
     }
   }
 
   return (
     <div className={styles.root}>
-      <header className="ds-page-header">
-        <div>
-          <h1>Strategy marketplace</h1>
-          <p>Browse public listings and verify their on-chain fingerprints. Strategy parameters are never published.</p>
+      <header className={styles.hero}>
+        <div className={styles.heroInner}>
+          <div>
+            <p className={styles.kicker}><Store size={14} /> Open market floor</p>
+            <h1>Strategy Marketplace</h1>
+            <p className={styles.heroLead}>
+              Browse published stalls by public performance. Parameters and fills stay private;
+              you only verify what seekers are allowed to see.
+            </p>
+          </div>
+          <div className={styles.heroStats}>
+            <div className={styles.statChip}>
+              <span>Open stalls</span>
+              <strong>{listState === 'ready' ? openCount : '—'}</strong>
+            </div>
+            <div className={styles.statChip}>
+              <span>On-chain</span>
+              <strong>{listState === 'ready' ? registeredCount : '—'}</strong>
+            </div>
+          </div>
         </div>
-        <button className="ds-btn ds-btn--secondary" type="button" onClick={load} disabled={status === 'loading'}>
-          <RefreshCw size={16} /> Refresh
-        </button>
       </header>
 
-      <div className="ds-banner">
-        Verifying a listing confirms its public performance matches the hash registered on chain. It does not reveal how the strategy works.
-      </div>
+      <section className={styles.floor}>
+        <div className={styles.floorHead}>
+          <div>
+            <h2>Market stalls</h2>
+            <p>Pick a listing to inspect its public curve and integrity proof.</p>
+          </div>
+          <button className="ds-btn ds-btn--secondary" type="button" onClick={() => void loadListings()}>
+            <RefreshCw size={16} /> Refresh floor
+          </button>
+        </div>
 
-      {status === 'loading' ? (
-        <div className="ds-banner" role="status"><RefreshCw size={16} /> Loading marketplace listings…</div>
-      ) : status === 'error' ? (
-        <div className="ds-banner ds-banner--danger" role="alert">
-          <AlertCircle size={16} />
-          <span>{error}</span>
-        </div>
-      ) : listings.length === 0 ? (
-        <div className="ds-banner" role="status">
-          <Database size={16} /> No listings yet. A provider must run a backtest and register it on chain first.
-        </div>
-      ) : (
-        <div className={styles.grid}>
-          {listings.map((listing) => (
-            <ListingCard key={listing.run_id} listing={listing} onVerify={verify} verifyState={verifyState} />
-          ))}
-        </div>
-      )}
+        {listState === 'loading' ? (
+          <div className="ds-banner" role="status">Opening the market floor…</div>
+        ) : listState === 'error' ? (
+          <div className="ds-banner ds-banner--danger" role="alert">
+            <AlertCircle size={16} /> {listError}
+          </div>
+        ) : listings.length === 0 ? (
+          <div className={styles.empty}>No stalls yet. Publish a backtest with DATABASE_URL set.</div>
+        ) : (
+          <div className={styles.stallGrid}>
+            {listings.map((row) => {
+              const best = bestSummary(row.summary)
+              const bestReturn = toFiniteNumber(best?.total_return)
+              const bestSharpe = toFiniteNumber(best?.annualized_sharpe)
+              const active = row.run_id === selectedId
+              return (
+                <button
+                  key={row.run_id}
+                  type="button"
+                  className={`${styles.stall} ${active ? styles.stallActive : ''}`}
+                  onClick={() => setSelectedId(row.run_id)}
+                  aria-pressed={active}
+                >
+                  <div className={styles.stallTop}>
+                    <span
+                      className={styles.stallMark}
+                      style={{ background: STRATEGY_COLORS[String(best?.mode ?? '')] ?? 'var(--accent)' }}
+                    />
+                    <div className={styles.stallBadges}>
+                      {row.registered ? (
+                        <span className={`${styles.pill} ${styles.pillOn}`}><ShieldCheck size={12} /> On-chain</span>
+                      ) : (
+                        <span className={styles.pill}>Public only</span>
+                      )}
+                      {(row.has_commitment || row.strategy_commitment) ? (
+                        <span className={styles.pill}>Committed</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <h3 className={styles.stallTitle}>{stallTitle(row)}</h3>
+                  <p className={styles.stallId}>{row.run_id}</p>
+                  <div className={styles.stallMetrics}>
+                    <div>
+                      <span className={styles.metricLabel}>Best return</span>
+                      <strong
+                        className={`${styles.metricValue} ${
+                          bestReturn == null ? '' : bestReturn >= 0 ? styles.metricValuePositive : styles.metricValueNegative
+                        }`}
+                      >
+                        {bestReturn == null ? '—' : formatPercent(bestReturn)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className={styles.metricLabel}>Sharpe</span>
+                      <strong className={styles.metricValue}>
+                        {bestSharpe == null ? '—' : formatSharpe(bestSharpe)}
+                      </strong>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {selectedId ? (
+        <section className={styles.booth}>
+          <div className={styles.boothHead}>
+            <div>
+              <p className={styles.sectionLabel}>Selected stall</p>
+              <h2>{selectedListing ? stallTitle(selectedListing) : selectedId}</h2>
+              <p className={styles.boothMeta}>
+                <code>{selectedId}</code>
+                {selectedListing?.source ? ` · ${selectedListing.source}` : ''}
+                {detail?.note ? ` · ${detail.note}` : ''}
+              </p>
+            </div>
+            <button
+              className="ds-btn ds-btn--primary"
+              type="button"
+              disabled={verifyBusy || detailState !== 'ready'}
+              onClick={() => void runVerify()}
+            >
+              <ShieldCheck size={16} /> {verifyBusy ? 'Verifying…' : 'Verify public hash'}
+            </button>
+          </div>
+
+          {detailState === 'loading' ? (
+            <div className="ds-banner" role="status">Loading stall performance…</div>
+          ) : detailState === 'error' ? (
+            <div className="ds-banner ds-banner--danger" role="alert">
+              <AlertCircle size={16} /> {detailError}
+            </div>
+          ) : detail ? (
+            <>
+              <div className={styles.kpiStrip}>
+                <div className={styles.kpi}>
+                  <span>Headline return</span>
+                  <strong
+                    className={
+                      featuredReturn == null ? undefined
+                        : featuredReturn >= 0 ? styles.metricValuePositive : styles.metricValueNegative
+                    }
+                  >
+                    {featuredReturn == null ? '—' : formatPercent(featuredReturn)}
+                  </strong>
+                </div>
+                <div className={styles.kpi}>
+                  <span>Sharpe</span>
+                  <strong>{formatSharpe(featured?.annualized_sharpe)}</strong>
+                </div>
+                <div className={styles.kpi}>
+                  <span>Max drawdown</span>
+                  <strong>{formatPercent(featured?.max_drawdown)}</strong>
+                </div>
+                <div className={styles.kpi}>
+                  <span>Final equity</span>
+                  <strong>{formatUSDT(featured?.ending_equity_usdt)}</strong>
+                </div>
+              </div>
+
+              <div className={styles.boothBody}>
+                <div>
+                  <p className={styles.sectionLabel}>Public scoreboard</p>
+                  <div className="ds-table-scroll">
+                    <table className={styles.modeTable}>
+                      <thead>
+                        <tr>
+                          <th>Strategy</th>
+                          <th className={styles.isNumber}>Return</th>
+                          <th className={styles.isNumber}>Sharpe</th>
+                          <th className={styles.isNumber}>Max DD</th>
+                          <th className={styles.isNumber}>Final equity</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detail.summary.map((row) => (
+                          <tr key={row.mode}>
+                            <td>{labelFor(row.mode)}</td>
+                            <td className={styles.isNumber}>{formatPercent(row.total_return)}</td>
+                            <td className={styles.isNumber}>{formatSharpe(row.annualized_sharpe)}</td>
+                            <td className={styles.isNumber}>{formatPercent(row.max_drawdown)}</td>
+                            <td className={styles.isNumber}>{formatUSDT(row.ending_equity_usdt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <p className={styles.sectionLabel}>Equity tape</p>
+                  <div className={styles.chartWrap}>
+                    {chartData.length ? (
+                      <ResponsiveContainer width="100%" height={300}>
+                        <LineChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 6 }}>
+                          <CartesianGrid stroke="#E6EAEF" vertical={false} />
+                          <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(value: string) => value.slice(5)} />
+                          <YAxis tick={{ fontSize: 11 }} width={52} />
+                          <Tooltip formatter={(value) => `${formatUSDT(value)} USDT`} />
+                          <Legend />
+                          {modes.map((mode) => (
+                            <Line
+                              key={mode}
+                              type="linear"
+                              dataKey={mode}
+                              name={labelFor(mode)}
+                              stroke={STRATEGY_COLORS[mode] ?? '#5B6776'}
+                              dot={false}
+                              strokeWidth={1.75}
+                              isAnimationActive={false}
+                            />
+                          ))}
+                        </LineChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className={styles.empty}>No public equity series for this stall.</div>
+                    )}
+                  </div>
+                </div>
+
+                {verifyError ? (
+                  <div className={`${styles.stateBanner} ${styles.stateDanger}`} role="alert">
+                    <AlertCircle size={16} /> {verifyError}
+                  </div>
+                ) : null}
+                {verify ? (
+                  (() => {
+                    const ok = verify.local_status === 'PUBLIC_MATCH'
+                    return (
+                      <div
+                        className={`${styles.stateBanner} ${ok ? styles.stateSuccess : styles.stateDanger}`}
+                        role={ok ? 'status' : 'alert'}
+                      >
+                        {ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                        <div>
+                          <strong>{verify.local_status}</strong>
+                          <p className="is-mono">H(public)={verify.computed_public_hash}</p>
+                          {verify.stored_result_hash ? (
+                            <p className="is-mono">stored={verify.stored_result_hash}</p>
+                          ) : null}
+                          {verify.strategy_commitment ? (
+                            <p className="is-mono">commitment={verify.strategy_commitment}</p>
+                          ) : null}
+                          {verify.chain?.status ? <p>Chain: {verify.chain.status}</p> : <p>Chain: not checked / unavailable</p>}
+                          {verify.note ? <p>{verify.note}</p> : null}
+                        </div>
+                      </div>
+                    )
+                  })()
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   )
 }
