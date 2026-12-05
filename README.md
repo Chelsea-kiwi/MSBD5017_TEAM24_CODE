@@ -208,7 +208,24 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 Open `http://127.0.0.1:5173/` in your browser.
 
-### 3. Optional: Solidity Contract Compilation & Tests
+### 3. Register a New Backtest On-Chain & Publish to Marketplace (Provider Workflow)
+
+Ensure Terminal 1 is started with `ENABLE_CHAIN_REGISTRATION=1` and your root `.env` includes `DATABASE_URL`, `BLOCKCHAIN_NETWORK=sepolia`, `SEPOLIA_RPC_URL`, and `SEPOLIA_PRIVATE_KEY`:
+
+1. **Run a backtest** in the React UI (**Run Backtest** -> review & submit) and wait until its status is `completed` in **Experiment History**. Copy its `<run_id>`.
+2. **Prepare layered hashes locally** (splits the report into public summary/equity and private config/fills):
+   ```bash
+   curl -X POST http://127.0.0.1:8010/runs/<run_id>/blockchain/prepare
+   ```
+3. **Register on Sepolia & publish to Marketplace** (always use this backend endpoint rather than the standalone CLI so the public half is also published to Neon Marketplace):
+   ```bash
+   curl -X POST http://127.0.0.1:8010/runs/<run_id>/blockchain/register \
+     -H 'Content-Type: application/json' \
+     -d '{"confirm": true}'
+   ```
+4. **Verify as a seeker**: open **Marketplace** in the UI, select the stall, and click **Verify** (or call `POST http://127.0.0.1:8010/marketplace/listings/<run_id>/verify`).
+
+### 4. Optional: Solidity Contract Compilation & Tests
 
 ```bash
 cd blockchain
