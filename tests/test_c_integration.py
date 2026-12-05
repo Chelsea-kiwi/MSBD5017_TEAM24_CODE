@@ -51,7 +51,7 @@ def test_new_run_validation(client):
     assert client.post("/runs", json={"mode": "unknown"}).status_code == 422
 
 
-@pytest.mark.parametrize("mode", ["ma", "rsi14_mean_reversion_v1"])
+@pytest.mark.parametrize("mode", ["ma", "rolling_volatility_60_90_v1", "rsi14_mean_reversion_v1"])
 def test_new_run_produces_locally_verifiable_report(client, mode):
     result = client.post("/runs", json={"mode": mode})
     assert result.status_code == 202, result.text

@@ -4,14 +4,14 @@ import {
   AlertTriangle, ArrowRight, BarChart3, CheckCircle2, ChevronDown, ChevronRight,
   Clock3, FileClock, LockKeyhole, Play, RefreshCw,
 } from 'lucide-react'
-import { getJson, labelFor, RSI14_MODE } from './api'
+import { getJson, labelFor, ROLLING_VOL_MODE, RSI14_MODE } from './api'
 import type { RunRecord } from './api'
 import styles from './RunBacktest.module.css'
 
 // This module creates an experiment only after an explicit review and confirmation.
 // It never posts on mount, refresh, navigation, timeout, or a retry.
 type LoadStatus = 'loading' | 'ready' | 'error'
-type RunMode = 'all' | 'ma' | 'momentum' | 'mixed' | 'buy_hold' | 'switch' | typeof RSI14_MODE
+type RunMode = 'all' | 'ma' | 'momentum' | 'mixed' | 'buy_hold' | typeof ROLLING_VOL_MODE | typeof RSI14_MODE
 type FormKey = keyof Draft
 type Draft = {
   mode: RunMode
@@ -23,7 +23,8 @@ type Draft = {
   ma_short: string
   ma_long: string
   momentum_days: string
-  switch_threshold: string
+  rolling_volatility_return_days: string
+  rolling_volatility_median_days: string
 }
 type BacktestPayload = {
   mode: RunMode
@@ -35,7 +36,8 @@ type BacktestPayload = {
   ma_short: number
   ma_long: number
   momentum_days: number
-  switch_threshold: number
+  rolling_volatility_return_days: number
+  rolling_volatility_median_days: number
 }
 type RunStatusRecord = RunRecord & { error_message?: string | null }
 type SubmissionGuard = {
@@ -59,7 +61,7 @@ const MODE_OPTIONS: Array<{ value: RunMode; label: string; hint: string }> = [
   { value: 'momentum', label: '20-day Momentum', hint: 'Momentum strategy' },
   { value: 'mixed', label: 'Equal-weight MA + Momentum', hint: 'Combined strategy' },
   { value: 'buy_hold', label: 'Buy & Hold', hint: 'Baseline strategy' },
-  { value: 'switch', label: 'MA / Momentum Switch', hint: 'Switching strategy' },
+  { value: ROLLING_VOL_MODE, label: labelFor(ROLLING_VOL_MODE), hint: 'Adaptive 60-day volatility vs. 90-day median regime switch (requires 151 warmup days)' },
   { value: RSI14_MODE, label: labelFor(RSI14_MODE), hint: 'Adapted from QuantConnect LEAN RsiAlphaModel. Uses a fixed 14-day RSI with 30/70 thresholds and 35/65 reset levels.' },
 ]
 const VALID_MODES = MODE_OPTIONS.map((item) => item.value)
@@ -110,12 +112,16 @@ function validateDraft(draft: Draft): string[] {
   } else if (draft.start_date > draft.end_date) {
     errors.push('Start date must be before or equal to end date.')
   }
-  const positiveInts: Array<keyof Draft> = ['ma_short', 'ma_long', 'momentum_days']
+  const positiveInts: Array<keyof Draft> = ['ma_short', 'ma_long', 'momentum_days', 'rolling_volatility_median_days']
   for (const key of positiveInts) {
     const value = numberFrom(draft[key])
     if (!Number.isInteger(value) || value < 1) {
       errors.push(`${key.replaceAll('_', ' ')} must be a positive integer.`)
     }
+  }
+  const volDays = numberFrom(draft.rolling_volatility_return_days)
+  if (!Number.isInteger(volDays) || volDays < 2) {
+    errors.push('Rolling volatility window must be an integer of at least 2 days.')
   }
   const short = numberFrom(draft.ma_short)
   const long = numberFrom(draft.ma_long)
@@ -131,10 +137,6 @@ function validateDraft(draft: Draft): string[] {
       errors.push(`${key.replaceAll('_', ' ')} must be a fraction between 0 and 1 (exclusive of 1).`)
     }
   }
-  const threshold = numberFrom(draft.switch_threshold)
-  if (!(threshold >= 0 && Number.isFinite(threshold))) {
-    errors.push('Switch threshold must be a non-negative fraction.')
-  }
   return errors
 }
 
@@ -149,7 +151,8 @@ function makePayload(draft: Draft): BacktestPayload {
     ma_short: numberFrom(draft.ma_short),
     ma_long: numberFrom(draft.ma_long),
     momentum_days: numberFrom(draft.momentum_days),
-    switch_threshold: numberFrom(draft.switch_threshold),
+    rolling_volatility_return_days: numberFrom(draft.rolling_volatility_return_days),
+    rolling_volatility_median_days: numberFrom(draft.rolling_volatility_median_days),
   }
 }
 
@@ -171,7 +174,8 @@ function parseDefaultConfig(config: unknown): Draft {
     ma_short: field('ma_short'),
     ma_long: field('ma_long'),
     momentum_days: field('momentum_days'),
-    switch_threshold: field('switch_threshold'),
+    rolling_volatility_return_days: field('rolling_volatility_return_days'),
+    rolling_volatility_median_days: field('rolling_volatility_median_days'),
   }
   const errors = validateDraft(draft)
   if (errors.length) throw new Error(`Invalid backend defaults: ${errors.join(' ')}`)
@@ -500,8 +504,10 @@ export default function RunBacktest({
                 min="1" step="1" disabled={formDisabled} onChange={(v) => updateField('ma_long', v)} />
               <NumberField label="Momentum period (days)" hint="Positive integer" value={draft.momentum_days}
                 min="1" step="1" disabled={formDisabled} onChange={(v) => updateField('momentum_days', v)} />
-              <NumberField label="Switch threshold" hint="Fraction, e.g. 0.005 = 0.5%" value={draft.switch_threshold}
-                min="0" step="0.0001" disabled={formDisabled} onChange={(v) => updateField('switch_threshold', v)} />
+              <NumberField label="Volatility window (days)" hint="Rolling return stdev window (default 60)" value={draft.rolling_volatility_return_days}
+                min="2" step="1" disabled={formDisabled} onChange={(v) => updateField('rolling_volatility_return_days', v)} />
+              <NumberField label="Median window (days)" hint="Trailing volatility median window (default 90)" value={draft.rolling_volatility_median_days}
+                min="1" step="1" disabled={formDisabled} onChange={(v) => updateField('rolling_volatility_median_days', v)} />
             </div>
           </Group>
 
@@ -535,7 +541,7 @@ export default function RunBacktest({
                   <div><dt>Initial capital</dt><dd>{review.initial_cash.toLocaleString('en-US')} USDT</dd></div>
                   <div><dt>Commission / Slippage</dt><dd>{review.commission_rate} / {review.slippage_rate}</dd></div>
                   <div><dt>MA short / MA long</dt><dd>{review.ma_short} / {review.ma_long}</dd></div>
-                  <div><dt>Momentum days / Switch threshold</dt><dd>{review.momentum_days} / {review.switch_threshold}</dd></div>
+                  <div><dt>Momentum / Vol / Median days</dt><dd>{review.momentum_days} / {review.rolling_volatility_return_days} / {review.rolling_volatility_median_days}</dd></div>
                 </dl>
                 <label className={styles.confirmLabel}>
                   <input type="checkbox" checked={confirmed} disabled={runsStatus !== 'ready' || !!activeRuns.length}

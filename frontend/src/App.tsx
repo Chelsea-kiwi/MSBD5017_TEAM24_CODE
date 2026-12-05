@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Activity, ArrowDownRight, ArrowUpRight, BarChart3, CheckCircle2,
-  ChevronDown, Clock3, Database, ExternalLink, FileClock, GitBranch,
+  ChevronDown, Clock3, Database, FileClock, GitBranch,
   LayoutDashboard, LockKeyhole, RefreshCw, ShieldCheck, Store, UserRound, Wallet,
   AlertCircle,
 } from 'lucide-react'
@@ -711,9 +711,6 @@ export default function App() {
 
           <footer className={styles.footer}>
             <span>5017 Research · Quant workspace</span>
-            <a className={styles.streamlitLink} href="http://127.0.0.1:8501/" target="_blank" rel="noreferrer">
-              Existing Streamlit dashboard <ExternalLink size={12} />
-            </a>
             <span><CheckCircle2 size={13} /> {page === 'backtest'
               ? 'Manual backtest submission · No live trading'
               : page === 'blockchain'

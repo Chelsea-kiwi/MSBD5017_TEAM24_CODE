@@ -30,8 +30,8 @@ blockchain/deployments/*
 .env
 .env.*
 !.env.example
-frontend-react/.agents/
-frontend-react/.cursor/
+frontend/.agents/
+frontend/.cursor/
 blockchain/node_modules/
 blockchain/cache/
 blockchain/artifacts/

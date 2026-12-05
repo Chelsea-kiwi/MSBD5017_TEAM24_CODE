@@ -10,8 +10,8 @@ from pathlib import Path
 from statistics import mean, stdev
 
 from .engine import (
-    Bar, DailyValue, Fill, LEGACY_MODES, MODE_SLEEVES, RSI_MODE, RSI_WARMUP_DAYS,
-    SYMBOLS, run_portfolio,
+    Bar, DailyValue, Fill, LEGACY_MODES, MODE_SLEEVES, ROLLING_VOL_SLEEVE,
+    RSI_MODE, RSI_WARMUP_DAYS, SYMBOLS, run_portfolio,
 )
 
 
@@ -49,18 +49,18 @@ def load_config(path, mode_override):
     if config["end_date"] < config["start_date"]:
         raise ValueError("end_date must be on or after start_date")
 
-    for key in ("ma_short", "ma_long", "momentum_days"):
+    for key in ("ma_short", "ma_long", "momentum_days", "rolling_volatility_median_days"):
         if type(config[key]) is not int or config[key] < 1:
             raise ValueError(f"{key} must be a positive integer")
+    if type(config["rolling_volatility_return_days"]) is not int or config["rolling_volatility_return_days"] < 2:
+        raise ValueError("rolling_volatility_return_days must be an integer >= 2")
     if config["ma_short"] >= config["ma_long"]:
         raise ValueError("ma_short must be less than ma_long")
 
-    for key in ("initial_cash", "commission_rate", "slippage_rate", "switch_threshold"):
+    for key in ("initial_cash", "commission_rate", "slippage_rate"):
         value = config[key]
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ValueError(f"{key} must be a finite number")
-    if config["switch_threshold"] < 0:
-        raise ValueError("switch_threshold must be a nonnegative fractional return")
     if config["initial_cash"] <= 0:
         raise ValueError("initial_cash must be positive")
     for key in ("commission_rate", "slippage_rate"):
@@ -72,10 +72,14 @@ def load_config(path, mode_override):
 def read_market(config, modes):
     sleeves = {sleeve for mode in modes for sleeve in MODE_SLEEVES[mode]}
     history_days = []
-    if sleeves & {"ma", "switch"}:
+    if sleeves & {"ma", ROLLING_VOL_SLEEVE}:
         history_days.append(config["ma_long"])
-    if sleeves & {"momentum", "switch"}:
+    if sleeves & {"momentum", ROLLING_VOL_SLEEVE}:
         history_days.append(config["momentum_days"] + 1)
+    if ROLLING_VOL_SLEEVE in sleeves:
+        history_days.append(
+            config["rolling_volatility_return_days"] + config["rolling_volatility_median_days"] + 1
+        )
     if RSI_MODE in sleeves:
         history_days.append(RSI_WARMUP_DAYS)
     first = config["start_date"] - timedelta(days=max(history_days, default=0))

@@ -4,12 +4,15 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import math
+from statistics import median, stdev
 
 import backtrader as bt
 
 
 SYMBOLS = ("BTCUSDT", "ETHUSDT")
-LEGACY_MODES = ("ma", "momentum", "mixed", "buy_hold", "switch")
+ROLLING_VOL_MODE = "rolling_volatility_60_90_v1"
+ROLLING_VOL_SLEEVE = "rolling_volatility_switch_v1"
+LEGACY_MODES = ("buy_hold", "ma", "mixed", "momentum", ROLLING_VOL_MODE)
 RSI_MODE = "rsi14_mean_reversion_v1"
 RSI_WARMUP_DAYS = 30
 MODE_SLEEVES = {
@@ -17,7 +20,7 @@ MODE_SLEEVES = {
     "momentum": ("momentum",),
     "mixed": ("ma", "momentum"),
     "buy_hold": ("buy_hold",),
-    "switch": ("switch",),
+    ROLLING_VOL_MODE: (ROLLING_VOL_SLEEVE,),
     RSI_MODE: (RSI_MODE,),
 }
 
@@ -134,6 +137,9 @@ class AssetStrategy(bt.Strategy):
         self.signal_date = None
         self.fills = []
         self.daily_values = []
+        if self.p.sleeve == ROLLING_VOL_SLEEVE:
+            self.vol_closes = deque(maxlen=self.config["rolling_volatility_return_days"])
+            self.past_volatility = deque(maxlen=self.config["rolling_volatility_median_days"])
         if self.p.sleeve == RSI_MODE:
             self.rsi = WilderRSI14()
             self.rsi_state = None
@@ -154,11 +160,21 @@ class AssetStrategy(bt.Strategy):
         if signal_rule == RSI_MODE:
             self.update_rsi_target(day, close)
             return
-        if signal_rule == "switch":
-            if len(self.closes) < 2:
+        if signal_rule == ROLLING_VOL_SLEEVE:
+            vol_days = self.config["rolling_volatility_return_days"]
+            med_days = self.config["rolling_volatility_median_days"]
+            if len(self.vol_closes) < vol_days:
+                self.vol_closes.append(close)
                 return
-            absolute_return = abs(close / self.closes[-2] - 1)
-            signal_rule = "ma" if absolute_return >= self.config["switch_threshold"] else "momentum"
+            window = [*self.vol_closes, close]
+            daily_returns = [b / a - 1 for a, b in zip(window, window[1:])]
+            volatility = stdev(daily_returns)
+            threshold = median(self.past_volatility) if len(self.past_volatility) == med_days else None
+            self.vol_closes.append(close)
+            self.past_volatility.append(volatility)
+            if threshold is None:
+                return
+            signal_rule = "ma" if volatility >= threshold else "momentum"
 
         if signal_rule == "ma":
             short_window = self.config["ma_short"]

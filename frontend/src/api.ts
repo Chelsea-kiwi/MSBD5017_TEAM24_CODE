@@ -29,6 +29,7 @@ export type TradeRow = {
 }
 export type BacktestResults = { summary: SummaryRow[]; equity: EquityRow[]; trades: TradeRow[] }
 export const RSI14_MODE = 'rsi14_mean_reversion_v1'
+export const ROLLING_VOL_MODE = 'rolling_volatility_60_90_v1'
 export const STRATEGY_LABELS: Record<string, string> = {
   ma: 'MA Crossover',
   momentum: '20-day Momentum',

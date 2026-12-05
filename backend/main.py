@@ -61,7 +61,8 @@ class BacktestRequest(BaseModel):
     ma_short: int = Field(default=10, ge=1)
     ma_long: int = Field(default=30, ge=1)
     momentum_days: int = Field(default=20, ge=1)
-    switch_threshold: float = Field(default=0.005, ge=0)
+    rolling_volatility_return_days: int = Field(default=60, ge=2)
+    rolling_volatility_median_days: int = Field(default=90, ge=1)
 
     @model_validator(mode="after")
     def validate_options(self):

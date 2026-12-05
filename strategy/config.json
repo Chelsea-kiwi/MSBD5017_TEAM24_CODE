@@ -9,5 +9,6 @@
   "ma_short": 10,
   "ma_long": 30,
   "momentum_days": 20,
-  "switch_threshold": 0.005
+  "rolling_volatility_return_days": 60,
+  "rolling_volatility_median_days": 90
 }
