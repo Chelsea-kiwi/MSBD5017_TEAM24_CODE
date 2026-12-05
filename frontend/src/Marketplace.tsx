@@ -14,6 +14,8 @@ import styles from './Marketplace.module.css'
 
 type Listing = {
   run_id: string
+  provider?: string | null
+  strategy_name?: string | null
   source?: string | null
   created_at?: string | null
   registered?: boolean | null
@@ -56,6 +58,9 @@ function bestSummary(summary: SummaryRow[]): SummaryRow | null {
 }
 
 function stallTitle(listing: Listing): string {
+  if (listing.strategy_name && !listing.strategy_name.includes(',')) {
+    return listing.strategy_name
+  }
   const best = bestSummary(listing.summary)
   if (best?.mode) return labelFor(String(best.mode))
   if (listing.summary.length > 1) return `${listing.summary.length} strategies`

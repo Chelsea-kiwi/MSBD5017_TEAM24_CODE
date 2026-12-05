@@ -36,6 +36,9 @@ export const STRATEGY_LABELS: Record<string, string> = {
   buy_hold: 'Buy & Hold',
   switch: 'MA / Momentum Switch',
   rolling_volatility_60_90_v1: 'Rolling Volatility Switch (60/90)',
+  donchian_breakout_20_10_v1: 'Donchian Channel Breakout (20/10)',
+  bollinger_reversion_20_2_v1: 'Bollinger Bands Reversion (20, 2σ)',
+  macd_crossover_12_26_9_v1: 'MACD Crossover (12/26/9)',
   [RSI14_MODE]: 'BTC/ETH RSI(14) Mean Reversion',
 }
 export const STRATEGY_COLORS: Record<string, string> = {
@@ -45,6 +48,9 @@ export const STRATEGY_COLORS: Record<string, string> = {
   buy_hold: '#6E6590',
   switch: '#B45C6C',
   rolling_volatility_60_90_v1: '#B45C6C',
+  donchian_breakout_20_10_v1: '#1E88E5',
+  bollinger_reversion_20_2_v1: '#D97706',
+  macd_crossover_12_26_9_v1: '#15803D',
   [RSI14_MODE]: '#79519A',
 }
 export const labelFor = (mode: string) => STRATEGY_LABELS[mode] ?? mode
